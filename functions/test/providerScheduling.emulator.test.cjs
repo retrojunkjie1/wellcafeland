@@ -15,6 +15,7 @@ const respondToProviderAppointmentRequest = scheduling.respondToProviderAppointm
 const listMyUpcomingAppointments = scheduling.listMyUpcomingAppointments.run;
 const respondToMyAppointment = scheduling.respondToMyAppointment.run;
 const cancelMyAppointment = scheduling.cancelMyAppointment.run;
+const cancelProviderAppointment = scheduling.cancelProviderAppointment.run;
 const listProviderAppointments = scheduling.listProviderAppointments.run;
 const requestAppointmentChange = scheduling.requestAppointmentChange.run;
 const updateProviderAppointment = scheduling.updateProviderAppointment.run;
@@ -151,6 +152,85 @@ test("a client cannot cancel a past appointment", async () => {
   await assert.rejects(
     cancelMyAppointment(clientRequest({ appointmentId: appointmentRef.id })),
     (error) => error.code === "failed-precondition",
+  );
+  assert.equal((await appointmentRef.get()).get("status"), "confirmed");
+});
+
+test("practitioner cancellation is owner-scoped, durable, audited, and visible to both participants", async () => {
+  const startAt = futureStart();
+  const appointmentRef = db.collection("appointments").doc("provider-cancel-lifecycle");
+  await appointmentRef.set({
+    clientId, providerId,
+    startAt: admin.firestore.Timestamp.fromDate(startAt),
+    endAt: admin.firestore.Timestamp.fromDate(new Date(startAt.getTime() + 45 * 60_000)),
+    status: "confirmed",
+    sessionFormat: "wellnesscafe-video",
+    meetingLink: "https://meet.example.org/private-room",
+  });
+
+  await assert.rejects(
+    cancelProviderAppointment(providerRequest({ appointmentId: appointmentRef.id }, "unrelated-provider")),
+    (error) => error.code === "permission-denied",
+  );
+  await assert.rejects(
+    cancelProviderAppointment({ data: { appointmentId: appointmentRef.id } }),
+    (error) => error.code === "unauthenticated",
+  );
+  const cancelled = await cancelProviderAppointment(providerRequest({ appointmentId: appointmentRef.id }));
+  const retry = await cancelProviderAppointment(providerRequest({ appointmentId: appointmentRef.id }));
+  assert.deepEqual(cancelled, { ok: true, status: "cancelled", cancelledBy: "provider", alreadyCancelled: false });
+  assert.deepEqual(retry, { ok: true, status: "cancelled", cancelledBy: "provider", alreadyCancelled: true });
+
+  const stored = await appointmentRef.get();
+  assert.equal(stored.get("status"), "cancelled");
+  assert.equal(stored.get("cancelledBy"), "provider");
+  assert.ok(stored.get("cancelledAt") instanceof admin.firestore.Timestamp);
+  const [clientAppointment] = (await listMyUpcomingAppointments(clientRequest())).appointments;
+  assert.equal(clientAppointment.id, appointmentRef.id);
+  assert.equal(clientAppointment.status, "cancelled");
+  assert.equal(clientAppointment.cancelledBy, "provider");
+  assert.equal(clientAppointment.cancelledAt, stored.get("cancelledAt").toDate().toISOString());
+  assert.equal(clientAppointment.meetingLink, "");
+  const providerAppointments = await listProviderAppointments(providerRequest({ from: new Date(), to: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000) }));
+  assert.equal(providerAppointments.appointments[0].status, "cancelled");
+  assert.equal(providerAppointments.appointments[0].cancelledBy, "provider");
+  const [clientEvents, providerEvents] = await Promise.all([
+    db.collection("support_activity_events").where("uid", "==", clientId).get(),
+    db.collection("support_activity_events").where("uid", "==", providerId).get(),
+  ]);
+  assert.deepEqual(clientEvents.docs.map((doc) => doc.get("eventCode")), ["appointment_cancelled"]);
+  assert.deepEqual(providerEvents.docs.map((doc) => doc.get("eventCode")), ["appointment_cancelled"]);
+  assert.ok([...clientEvents.docs, ...providerEvents.docs].every((doc) => !doc.data().meetingLink && !doc.data().note));
+});
+
+test("a practitioner cannot cancel a past appointment", async () => {
+  const appointmentRef = db.collection("appointments").doc("provider-cancel-past");
+  const startAt = new Date(Date.now() - 60 * 60_000);
+  await appointmentRef.set({
+    clientId, providerId,
+    startAt: admin.firestore.Timestamp.fromDate(startAt),
+    endAt: admin.firestore.Timestamp.fromDate(new Date(startAt.getTime() + 45 * 60_000)),
+    status: "confirmed",
+  });
+  await assert.rejects(
+    cancelProviderAppointment(providerRequest({ appointmentId: appointmentRef.id })),
+    (error) => error.code === "failed-precondition",
+  );
+  assert.equal((await appointmentRef.get()).get("status"), "confirmed");
+});
+
+test("generic appointment updates cannot bypass the audited cancellation action", async () => {
+  const startAt = futureStart();
+  const appointmentRef = db.collection("appointments").doc("provider-cancel-generic-update");
+  await appointmentRef.set({
+    clientId, providerId,
+    startAt: admin.firestore.Timestamp.fromDate(startAt),
+    endAt: admin.firestore.Timestamp.fromDate(new Date(startAt.getTime() + 45 * 60_000)),
+    status: "confirmed",
+  });
+  await assert.rejects(
+    updateProviderAppointment(providerRequest({ appointmentId: appointmentRef.id, status: "cancelled" })),
+    (error) => error.code === "invalid-argument" && /appointment cancellation action/.test(error.message),
   );
   assert.equal((await appointmentRef.get()).get("status"), "confirmed");
 });

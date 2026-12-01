@@ -3,6 +3,7 @@
     "aiSession",
     "multimodalTts",
     "multimodalChat",
-    "cancelMyAppointment"
+    "cancelMyAppointment",
+    "cancelProviderAppointment"
   ]
 }

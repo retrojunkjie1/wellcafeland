@@ -12,6 +12,7 @@ import {
   saveMyProviderAvailability,
   respondToAppointmentTimeChange,
   respondToProviderAppointmentRequest,
+  cancelProviderAppointment,
   updateAppointment,
 } from "@/services/appointmentService";
 import PageHeader from "@/components/navigation/PageHeader";
@@ -419,18 +420,22 @@ const ProviderSchedulePage = () => {
   };
 
   const cancelAppointment = async (appointment) => {
-    if (!window.confirm("Cancel this appointment? It will be removed from your upcoming schedule.")) return;
+    if (!window.confirm("Cancel this appointment for you and your client? The cancellation will remain visible in both schedules.")) return;
     const requestScope = identityScope;
     setUpdatingId(appointment.id);
     setError("");
     setNotice("");
     try {
-      const result = await updateAppointment(appointment.id, { status: "cancelled" });
+      const result = await cancelProviderAppointment(appointment.id);
       if (identityScopeRef.current !== requestScope) return;
       if (!result.ok) setError(result.error || "The appointment could not be cancelled.");
       else {
-        setAppointments((current) => current.filter((item) => item.id !== appointment.id));
-        setNotice("Appointment cancelled.");
+        setAppointments((current) => current.map((item) => item.id === appointment.id
+          ? { ...item, status: "cancelled", cancelledBy: result.cancelledBy || "provider" }
+          : item));
+        setNotice(result.alreadyCancelled
+          ? result.cancelledBy === "client" ? "This appointment was already cancelled by the client." : "This appointment was already cancelled."
+          : "Appointment cancelled. It is marked cancelled in both schedules. No separate notification was sent.");
       }
     } catch (err) {
       if (identityScopeRef.current === requestScope) setError(err?.message || "The appointment could not be cancelled.");
@@ -693,7 +698,7 @@ const ProviderSchedulePage = () => {
                     {apt.sessionFormat === "wellnesscafe-video" && <div className="mt-3 rounded-xl border border-emerald-200/15 bg-emerald-200/[0.045] p-3"><p className="text-sm text-emerald-100">WellnessCafe private room</p>{apt.status === "confirmed" ? <Link to={`/sessions/${encodeURIComponent(apt.id)}/video?returnTo=practitioner`} state={{ from: "/provider/schedule" }} className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-100 px-3 text-sm font-semibold text-slate-950"><Video className="h-4 w-4" aria-hidden="true" />Join private session</Link> : apt.status === "cancelled" ? <p className="mt-1 text-xs text-white/55">This session was cancelled.</p> : <p className="mt-1 text-xs text-white/55">Join becomes available once both people confirm.</p>}</div>}
                     {apt.sessionFormat === "video" && apt.status !== "cancelled" && apt.meetingLink && <a href={apt.meetingLink} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-lg bg-sky-100 px-3 text-sm font-semibold text-slate-950"><Video className="h-4 w-4" aria-hidden="true" />Join video session<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a>}
                     <p className="mt-1 text-[11px] text-white/40">Times shown in {displayTimezone}.</p>
-                    {apt.changeRequest?.status === "pending" && (
+                    {apt.status !== "cancelled" && apt.changeRequest?.status === "pending" && (
                       <div className="mt-3 rounded-xl border border-amber-100/15 bg-amber-100/[0.045] p-3">
                         <p className="text-xs font-semibold uppercase tracking-wide text-amber-100">Client asked about changing this time</p>
                         {apt.changeRequest.message && <p className="mt-1 text-sm leading-relaxed text-white/75">{apt.changeRequest.message}</p>}
@@ -716,8 +721,9 @@ const ProviderSchedulePage = () => {
                     {apt.status}
                   </span>
                 </div>
-                {apt.status === "scheduled" && <div className="mt-3 flex flex-wrap gap-2 border-t border-white/10 pt-3">
-                  <button type="button" disabled={!availabilityReady} onClick={() => beginEdit(apt)} className="min-h-9 rounded-lg border border-white/15 px-3 text-xs text-white/75 hover:bg-white/[0.06] disabled:opacity-50">Reschedule</button>
+                {apt.status === "cancelled" && <p className="mt-3 rounded-lg border border-rose-200/10 bg-rose-200/[0.04] px-3 py-2 text-sm text-rose-100/80" role="status">Cancelled{apt.cancelledBy === "client" ? " by client" : apt.cancelledBy === "provider" ? " by you" : ""}. This appointment can’t be joined.</p>}
+                {["scheduled", "confirmed"].includes(apt.status) && new Date(apt.startAt).getTime() > Date.now() && <div className="mt-3 flex flex-wrap gap-2 border-t border-white/10 pt-3">
+                  {apt.status === "scheduled" && <button type="button" disabled={!availabilityReady} onClick={() => beginEdit(apt)} className="min-h-9 rounded-lg border border-white/15 px-3 text-xs text-white/75 hover:bg-white/[0.06] disabled:opacity-50">Reschedule</button>}
                   <button type="button" disabled={updatingId === apt.id} onClick={() => cancelAppointment(apt)} className="min-h-9 rounded-lg border border-rose-200/15 px-3 text-xs text-rose-100/80 hover:bg-rose-200/[0.06] disabled:opacity-50">{updatingId === apt.id ? "Saving…" : "Cancel appointment"}</button>
                 </div>}
               </div>

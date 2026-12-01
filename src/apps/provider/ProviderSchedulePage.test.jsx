@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   respondToProviderAppointmentRequest: vi.fn(),
   createAppointment: vi.fn(),
   updateAppointment: vi.fn(),
+  cancelProviderAppointment: vi.fn(),
   respondToAppointmentTimeChange: vi.fn(),
 }));
 
@@ -35,12 +36,13 @@ beforeEach(() => {
   mocks.listAppointmentsForProvider.mockResolvedValue([]);
   mocks.listAssignmentsForProvider.mockResolvedValue([]);
   mocks.listProviderAppointmentRequests.mockResolvedValue([]);
+  mocks.cancelProviderAppointment.mockResolvedValue({ ok: true, status: "cancelled", cancelledBy: "provider" });
   mocks.getMyProviderAvailability.mockResolvedValue({
     timezone: "America/Denver",
     weeklyHours: Array.from({ length: 7 }, (_, dayOfWeek) => ({ dayOfWeek, enabled: false, start: "09:00", end: "17:00" })),
   });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 describe("ProviderSchedulePage client requests", () => {
   it("does not ask a signed-in practitioner to retry or sign in again when protected schedule data is rejected", async () => {
@@ -78,6 +80,23 @@ describe("ProviderSchedulePage client requests", () => {
     render(<MemoryRouter><ProviderSchedulePage /></MemoryRouter>);
 
     expect(await screen.findByRole("link", { name: "Join private session" })).toHaveAttribute("href", "/sessions/provider-private-video/video?returnTo=practitioner");
+  });
+
+  it("keeps a confirmed appointment visibly cancelled and explains that no notification was sent", async () => {
+    const startAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+    mocks.listAppointmentsForProvider.mockResolvedValue([{ id: "provider-cancel-confirmed", clientId: "client-1", startAt, endAt: new Date(new Date(startAt).getTime() + 45 * 60_000).toISOString(), status: "confirmed", sessionFormat: "wellnesscafe-video" }]);
+    mocks.listAssignmentsForProvider.mockResolvedValue([{ clientId: "client-1", alias: "Client 1" }]);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(<MemoryRouter><ProviderSchedulePage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel appointment" }));
+
+    expect(mocks.cancelProviderAppointment).toHaveBeenCalledWith("provider-cancel-confirmed");
+    expect(mocks.updateAppointment).not.toHaveBeenCalledWith("provider-cancel-confirmed", { status: "cancelled" });
+    expect(await screen.findByText("Cancelled by you. This appointment can’t be joined.")).toBeInTheDocument();
+    expect(screen.getByText(/No separate notification was sent/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Join private session" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument();
   });
 
   it("routes the no-client appointment action to connection requests", async () => {

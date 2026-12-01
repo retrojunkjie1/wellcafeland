@@ -153,6 +153,27 @@ describe("client session workspace lifecycle", () => {
     expect(screen.queryByText("With Sam Practitioner")).not.toBeInTheDocument();
   });
 
+  it("shows practitioner cancellations after refresh without exposing a join action", async () => {
+    setReadyDefaults({
+      appointments: [{
+        id: "practitioner-cancelled",
+        startAt: futureStart(),
+        status: "cancelled",
+        cancelledBy: "provider",
+        cancelledAt: new Date().toISOString(),
+        sessionFormat: "wellnesscafe-video",
+        practitionerName: "Sam Practitioner",
+      }],
+    });
+    renderAppointments();
+
+    expect(await screen.findByText("Your practitioner cancelled this session. Contact them to arrange another time. No separate notification was sent.")).toBeInTheDocument();
+    expect(screen.getByText("This session was cancelled and can’t be joined.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Join private session" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm session" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel session" })).not.toBeInTheDocument();
+  });
+
   it("keeps the appointment visible and explains failure when cancellation does not save", async () => {
     setReadyDefaults({ appointments: [{ id: "appointment-stays", startAt: futureStart(), status: "scheduled", practitionerName: "Sam Practitioner" }] });
     mocks.cancelMyAppointment.mockResolvedValueOnce({ ok: false, error: "The session is no longer cancellable." });
