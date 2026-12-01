@@ -881,6 +881,15 @@ exports.updateProviderAppointment = onCall({ region: REGION, enforceAppCheck: tr
     }
     const current = snapshot.data();
     if (current.status === "cancelled") throw new HttpsError("failed-precondition", "This appointment has already been cancelled.");
+    if (status === "completed" && current.status !== "completed") {
+      if (!["scheduled", "confirmed"].includes(current.status)) {
+        throw new HttpsError("failed-precondition", "Only a scheduled or confirmed appointment can be marked complete.");
+      }
+      const scheduledEnd = current.endAt?.toDate?.();
+      if (!scheduledEnd || scheduledEnd.getTime() > Date.now()) {
+        throw new HttpsError("failed-precondition", "An appointment can be marked complete only after its scheduled end time.");
+      }
+    }
     const patch = { updatedAt: FieldValue.serverTimestamp() };
     if (request.data?.sessionFormat !== undefined || request.data?.meetingLink !== undefined) {
       const sessionDetails = cleanSessionDetails(

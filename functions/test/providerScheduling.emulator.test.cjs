@@ -235,6 +235,60 @@ test("generic appointment updates cannot bypass the audited cancellation action"
   assert.equal((await appointmentRef.get()).get("status"), "confirmed");
 });
 
+test("a practitioner cannot mark a future or in-progress appointment completed", async () => {
+  const now = Date.now();
+  for (const [id, startOffset, status] of [
+    ["complete-future-scheduled", 60 * 60_000, "scheduled"],
+    ["complete-future-confirmed", 60 * 60_000, "confirmed"],
+    ["complete-in-progress", -15 * 60_000, "confirmed"],
+  ]) {
+    const appointmentRef = db.collection("appointments").doc(id);
+    const startAt = new Date(now + startOffset);
+    await appointmentRef.set({
+      clientId, providerId,
+      startAt: admin.firestore.Timestamp.fromDate(startAt),
+      endAt: admin.firestore.Timestamp.fromDate(new Date(startAt.getTime() + 45 * 60_000)),
+      status,
+    });
+
+    await assert.rejects(
+      updateProviderAppointment(providerRequest({ appointmentId: appointmentRef.id, status: "completed" })),
+      (error) => error.code === "failed-precondition" && /after its scheduled end time/.test(error.message),
+    );
+    assert.equal((await appointmentRef.get()).get("status"), status);
+  }
+});
+
+test("a practitioner may mark an ended scheduled appointment completed", async () => {
+  const endedAt = new Date(Date.now() - 5 * 60_000);
+  const appointmentRef = db.collection("appointments").doc("complete-ended-appointment");
+  await appointmentRef.set({
+    clientId, providerId,
+    startAt: admin.firestore.Timestamp.fromDate(new Date(endedAt.getTime() - 45 * 60_000)),
+    endAt: admin.firestore.Timestamp.fromDate(endedAt),
+    status: "scheduled",
+  });
+
+  const result = await updateProviderAppointment(providerRequest({ appointmentId: appointmentRef.id, status: "completed" }));
+  assert.equal(result.status, "completed");
+  assert.equal((await appointmentRef.get()).get("status"), "completed");
+});
+
+test("a practitioner cannot complete an appointment without a scheduled end time", async () => {
+  const appointmentRef = db.collection("appointments").doc("complete-missing-end");
+  await appointmentRef.set({
+    clientId, providerId,
+    startAt: admin.firestore.Timestamp.fromDate(new Date(Date.now() - 60 * 60_000)),
+    status: "confirmed",
+  });
+
+  await assert.rejects(
+    updateProviderAppointment(providerRequest({ appointmentId: appointmentRef.id, status: "completed" })),
+    (error) => error.code === "failed-precondition" && /after its scheduled end time/.test(error.message),
+  );
+  assert.equal((await appointmentRef.get()).get("status"), "confirmed");
+});
+
 test("retrying a completed practitioner response is idempotent", async () => {
   const startAt = futureStart();
   const submitted = await requestProviderAppointment(clientRequest({ providerId, requestedStartAt: startAt, requestedEndAt: new Date(startAt.getTime() + 45 * 60_000) }));
