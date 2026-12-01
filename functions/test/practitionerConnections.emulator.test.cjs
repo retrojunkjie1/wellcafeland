@@ -107,7 +107,7 @@ test("ending a practitioner connection commits revocation, future-session cleanu
   assert.equal(pastAppointment.get("status"), "confirmed", "ending a connection must preserve past appointment history");
   assert.equal(futureAppointment.get("status"), "cancelled");
   assert.equal(futureAppointment.get("cancelReason"), "connection-ended-by-client");
-  assert.equal(futureAppointment.get("cancelledBy"), clientId);
+  assert.equal(futureAppointment.get("cancelledBy"), "client", "appointment cancellation actors use the role contract expected by schedule views");
 
   const endedEvent = audit.docs.find((document) => document.get("action") === "practitioner_connection.ended");
   assert.ok(endedEvent, "the transaction should commit an audit event with the cleanup");
