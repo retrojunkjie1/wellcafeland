@@ -171,6 +171,16 @@ export async function cancelMyAppointment(id) {
   }
 }
 
+export async function cancelProviderAppointment(id) {
+  try {
+    if (!id) return { ok: false, error: "Choose an appointment to cancel." };
+    const response = await invokeAppointmentFunction("cancelProviderAppointment", { appointmentId: id });
+    return { ok: true, status: response.status, cancelledBy: response.cancelledBy, alreadyCancelled: response.alreadyCancelled };
+  } catch (err) {
+    return { ok: false, error: err?.message || "This appointment could not be cancelled. Please try again." };
+  }
+}
+
 export async function requestAppointmentTimeChange(id, message = "") {
   try {
     if (!id) return { ok: false, error: "Choose an appointment first." };

@@ -533,6 +533,8 @@ function serialize(doc) {
     startAt: data.startAt?.toDate?.()?.toISOString?.() || null,
     endAt: data.endAt?.toDate?.()?.toISOString?.() || null,
     status: data.status || "scheduled",
+    cancelledBy: data.cancelledBy || null,
+    cancelledAt: data.cancelledAt?.toDate?.()?.toISOString?.() || null,
     sessionFormat: data.sessionFormat || "in-person",
     meetingLink: data.meetingLink || "",
     note: data.note || "",
@@ -571,7 +573,7 @@ exports.listMyUpcomingAppointments = onCall({ region: REGION, enforceAppCheck: t
   const now = new Date();
   const snapshot = await db.collection("appointments")
     .where("clientId", "==", uid)
-    .where("status", "in", ["scheduled", "confirmed"])
+    .where("status", "in", ["scheduled", "confirmed", "cancelled"])
     .where("startAt", ">=", Timestamp.fromDate(now))
     .orderBy("startAt", "asc")
     .limit(250)
@@ -584,8 +586,10 @@ exports.listMyUpcomingAppointments = onCall({ region: REGION, enforceAppCheck: t
       startAt: data.startAt?.toDate?.()?.toISOString?.() || null,
       endAt: data.endAt?.toDate?.()?.toISOString?.() || null,
       status: data.status || "scheduled",
+      cancelledBy: data.cancelledBy || null,
+      cancelledAt: data.cancelledAt?.toDate?.()?.toISOString?.() || null,
       sessionFormat: data.sessionFormat || "in-person",
-      meetingLink: data.meetingLink || "",
+      meetingLink: data.status === "cancelled" ? "" : data.meetingLink || "",
       changeRequest: data.changeRequest && typeof data.changeRequest === "object" ? {
         status: data.changeRequest.status || "pending",
         message: data.changeRequest.message || "",
@@ -593,7 +597,7 @@ exports.listMyUpcomingAppointments = onCall({ region: REGION, enforceAppCheck: t
         responseMessage: data.changeRequest.responseMessage || "",
       } : null,
     };
-  });
+  }).filter((appointment) => appointment.status !== "cancelled" || appointment.cancelledBy === "provider");
 
   const providers = await Promise.all([...new Set(upcoming.map((item) => item.providerId).filter(Boolean))]
     .map(async (providerId) => {
@@ -669,6 +673,40 @@ exports.cancelMyAppointment = onCall({ region: REGION, enforceAppCheck: true }, 
     { uid: outcome.providerId, feature: "sessions", eventCode: "appointment_cancelled" },
   ]);
   return { ok: true, status: "cancelled", alreadyCancelled: !outcome.newlyCancelled };
+});
+
+exports.cancelProviderAppointment = onCall({ region: REGION, enforceAppCheck: true }, async (request) => {
+  const providerId = await requireProviderCapability(request, "provider.appointments.manage");
+  const appointmentId = typeof request.data?.appointmentId === "string" ? request.data.appointmentId.trim() : "";
+  if (!appointmentId) throw new HttpsError("invalid-argument", "Choose an appointment to cancel.");
+  const ref = db.collection("appointments").doc(appointmentId);
+  const outcome = await db.runTransaction(async (transaction) => {
+    await requireProviderCapabilityInTransaction(transaction, request, "provider.appointments.manage");
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists || snapshot.get("providerId") !== providerId) {
+      throw new HttpsError("not-found", "This appointment is not available in your schedule.");
+    }
+    const current = snapshot.data();
+    if (current.status === "cancelled") {
+      return { newlyCancelled: false, cancelledBy: current.cancelledBy || null, clientId: current.clientId };
+    }
+    if (!["scheduled", "confirmed"].includes(current.status)
+      || !current.startAt?.toDate || current.startAt.toDate().getTime() <= Date.now()) {
+      throw new HttpsError("failed-precondition", "This appointment can no longer be cancelled from your schedule.");
+    }
+    transaction.update(ref, {
+      status: "cancelled",
+      cancelledBy: "provider",
+      cancelledAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { newlyCancelled: true, cancelledBy: "provider", clientId: current.clientId };
+  });
+  if (outcome.newlyCancelled) await recordTrustedSupportActivity([
+    { uid: providerId, feature: "sessions", eventCode: "appointment_cancelled" },
+    { uid: outcome.clientId, feature: "sessions", eventCode: "appointment_cancelled" },
+  ]);
+  return { ok: true, status: "cancelled", cancelledBy: outcome.cancelledBy, alreadyCancelled: !outcome.newlyCancelled };
 });
 
 exports.listAppointmentsForProviderClient = onCall({ region: REGION, enforceAppCheck: true }, async (request) => {
@@ -817,8 +855,10 @@ exports.updateProviderAppointment = onCall({ region: REGION, enforceAppCheck: tr
   if (!appointmentId) throw new HttpsError("invalid-argument", "Choose an appointment to update.");
   const ref = db.collection("appointments").doc(appointmentId);
   const status = request.data?.status;
-  if (status !== undefined && !["cancelled", "completed"].includes(status)) {
-    throw new HttpsError("invalid-argument", "Choose a valid appointment status.");
+  if (status !== undefined && status !== "completed") {
+    throw new HttpsError("invalid-argument", status === "cancelled"
+      ? "Use the appointment cancellation action so both participants receive a consistent status."
+      : "Choose a valid appointment status.");
   }
   const movingTime = request.data?.startAt !== undefined || request.data?.endAt !== undefined;
   const startAt = movingTime ? asDate(request.data?.startAt, "Start time") : null;

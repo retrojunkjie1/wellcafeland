@@ -93,6 +93,7 @@ Use this checklist during the later hands-on testing phase. Automated checks and
 - Confirm the practitioner's accept, decline, or proposed change appears with the right status. Confirm a declined or cancelled request cannot be joined as an appointment.
 - Cancel or change a request and confirm both workspaces show the same current state after refresh and a new sign-in.
 - Cancel a future appointment as the client and confirm it disappears from the client's upcoming list, remains visibly cancelled in the practitioner's schedule after refresh, cannot be joined, and cannot be cancelled by another client. Confirm no real-time notification is implied or expected.
+- Cancel a future appointment as the practitioner, including after client confirmation; confirm both schedules retain a cancelled state after refresh, identify the actor, deny cancellation by another practitioner or after the start time, and prevent joining. State clearly that no separate notification was sent.
 
 ### Practitioner: receive and respond
 
