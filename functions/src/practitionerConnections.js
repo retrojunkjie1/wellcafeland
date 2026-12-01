@@ -131,7 +131,7 @@ exports.endMyPractitionerConnection = onCall({ region: REGION, enforceAppCheck: 
     for (const appointment of futureAppointments) transaction.update(appointment.ref, {
       status: "cancelled",
       cancelReason: "connection-ended-by-client",
-      cancelledBy: clientId,
+      cancelledBy: "client",
       cancelledAt: timestamp,
       updatedAt: timestamp,
     });
