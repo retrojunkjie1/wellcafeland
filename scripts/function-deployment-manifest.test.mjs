@@ -5,14 +5,14 @@ import { addedFunctionExports, assertNewExportsAreDeployable, getProductionDeplo
 const currentExports = "exports.aiSession = fn;\nexports.multimodalTts = fn;\nexports.multimodalChat = fn;\nexports.cancelMyAppointment = fn;\nexports.cancelProviderAppointment = fn;";
 
 test("production manifest contains unique names that exist at the Functions entrypoint", () => {
-  const names = validateManifest({ functions: ["aiSession", "multimodalTts", "multimodalChat", "cancelMyAppointment", "cancelProviderAppointment"] }, currentExports);
-  assert.equal(names.size, 5);
+  const names = validateManifest({ functions: ["aiSession", "multimodalTts", "multimodalChat", "cancelMyAppointment", "cancelProviderAppointment", "endMyPractitionerConnection"] }, `${currentExports}\nexports.endMyPractitionerConnection = fn;`);
+  assert.equal(names.size, 6);
 });
 
 test("checked-in production manifest resolves to the explicitly deployed callable set", () => {
   const { manifest, names } = loadProductionManifest();
-  assert.deepEqual([...names], ["aiSession", "multimodalTts", "multimodalChat", "cancelMyAppointment", "cancelProviderAppointment"]);
-  assert.equal(getProductionDeployTarget(manifest), "functions:aiSession,functions:multimodalTts,functions:multimodalChat,functions:cancelMyAppointment,functions:cancelProviderAppointment");
+  assert.deepEqual([...names], ["aiSession", "multimodalTts", "multimodalChat", "cancelMyAppointment", "cancelProviderAppointment", "endMyPractitionerConnection"]);
+  assert.equal(getProductionDeployTarget(manifest), "functions:aiSession,functions:multimodalTts,functions:multimodalChat,functions:cancelMyAppointment,functions:cancelProviderAppointment,functions:endMyPractitionerConnection");
 });
 
 test("manifest rejects duplicates and exports that are not wired into the package entrypoint", () => {

@@ -4,6 +4,7 @@
     "multimodalTts",
     "multimodalChat",
     "cancelMyAppointment",
-    "cancelProviderAppointment"
+    "cancelProviderAppointment",
+    "endMyPractitionerConnection"
   ]
 }
