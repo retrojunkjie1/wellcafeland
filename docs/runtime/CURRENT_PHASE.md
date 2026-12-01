@@ -1,5 +1,9 @@
 # WELLNESSCAFE — CURRENT PHASE
 
+### 2026-12-01 — Connection-ending cancellation regression coverage strengthened
+
+Expanded the client–practitioner lifecycle regression to read the practitioner's schedule after a client ends the connection and verify the future appointment is serialized as cancelled by the client. Added a practitioner-schedule UI case with a cancelled video appointment and a meeting-link fixture; it confirms the page identifies the client as the actor and exposes neither join nor cancel actions. Product behavior is unchanged. Focused schedule UI (18 tests) and Auth/Firestore lifecycle (1 scenario) pass. The full release gate passed on the current test changes: 157 UI files / 742 tests, Functions contract and emulator suites, 16 Firestore Rules tests, production build, Firebase predeploy, and whitespace check; the build emitted no chunk-size warning. These local/CI checks do not replace the signed-in production two-account acceptance walkthrough, which remains open. No real account or appointment was accessed or changed.
+
 ### 2026-12-01 — Connection cancellation actor normalized and callable deployment scope corrected
 
 Ending a practitioner connection cancels future appointments. That path now stores the established role value `client` in `cancelledBy`, so the practitioner schedule displays “Cancelled by client”; the exact client UID remains in the separate connection audit record (`endedBy` / audit actor). Past appointment history, revocation, and sharing behavior are unchanged. The focused practitioner-connections Firestore Emulator suite passed (1 scenario); full `npm run verify:release` passed (157 UI files / 741 tests, all Functions integration suites, 16 Firestore Rules tests, production build without a chunk-size warning, Firebase predeploy, and whitespace check).

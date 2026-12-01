@@ -99,6 +99,27 @@ describe("ProviderSchedulePage client requests", () => {
     expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument();
   });
 
+  it("shows a connection-ended appointment as cancelled by the client without join or cancel actions", async () => {
+    const startAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+    mocks.listAppointmentsForProvider.mockResolvedValue([{
+      id: "connection-ended-appointment",
+      clientId: "client-1",
+      startAt,
+      endAt: new Date(new Date(startAt).getTime() + 45 * 60_000).toISOString(),
+      status: "cancelled",
+      cancelledBy: "client",
+      sessionFormat: "wellnesscafe-video",
+      meetingLink: "https://example.test/private-room",
+    }]);
+    mocks.listAssignmentsForProvider.mockResolvedValue([{ clientId: "client-1", alias: "Client 1" }]);
+
+    render(<MemoryRouter><ProviderSchedulePage /></MemoryRouter>);
+
+    expect(await screen.findByText("Cancelled by client. This appointment can’t be joined.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Join private session" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument();
+  });
+
   it("routes the no-client appointment action to connection requests", async () => {
     mocks.listAppointmentsForProvider.mockResolvedValue([]);
     mocks.listAssignmentsForProvider.mockResolvedValue([]);
