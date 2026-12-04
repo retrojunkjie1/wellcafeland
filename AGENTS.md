@@ -13,6 +13,14 @@ WellnessCafe OS is a React 19 + Vite 7 SPA with Tailwind CSS v3 and Firebase bac
 - Do not update tests merely to silence a failure. Update stale assertions to current behavior only when the current behavior is intentional and remains covered; fix actual product regressions in the product code.
 - A failed or skipped required check blocks “done” and production deploy. If a check cannot run, record why and the exact remaining acceptance step; do not report it as passed.
 
+### Execution continuity and owner updates
+
+- Treat the owner's standing product vision and Definition of Done as authorization to make routine product, design, architecture, and implementation decisions. Do not pause for approval of ordinary build work, labels, documentation, tests, or reversible configuration needed to deliver it.
+- Pause and ask the owner only when the next action requires a material financial commitment, an extreme security-risk acceptance, or an irreversible owner decision. State the exact decision and consequence; continue independent work that does not depend on it.
+- Continue through the next coherent milestone after each release instead of ending the work after one small task. Reconstruct state from the live roadmap, release ledger, repository, and deployed evidence after interruptions; resume at the next unfinished DoD gate.
+- At each phase transition, report the phase just completed with its evidence, the phase now underway, and the concrete remaining gates. Mark a phase complete only when its documented exit criteria are evidenced; distinguish implementation, CI, deployment, and live role acceptance.
+- Do not leave routine repository authorization or required-check labels waiting on the owner when the owner's standing authorization and repository policy already permit the action. Never bypass required checks or protected-branch rules.
+
 ## Protect approved and committed behavior
 
 - Treat behavior already approved and committed as a compatibility contract. Preserve it by default; do not remove, replace, disable, or silently narrow it while adding new work.
