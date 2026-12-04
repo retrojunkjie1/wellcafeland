@@ -38,6 +38,7 @@ const listClientMessages = messaging.listMyPractitionerMessages.run;
 const listProviderMessages = messaging.listProviderConversationMessages.run;
 const requestAppointment = scheduling.requestProviderAppointment.run;
 const listProviderAppointmentsRequests = scheduling.listProviderAppointmentRequests.run;
+const listProviderAppointments = scheduling.listProviderAppointments.run;
 const respondToAppointment = scheduling.respondToProviderAppointmentRequest.run;
 const listClientAppointments = scheduling.listMyUpcomingAppointments.run;
 const confirmClientAppointment = scheduling.respondToMyAppointment.run;
@@ -272,6 +273,13 @@ test("client-to-practitioner journey connects, shares by choice, messages, recei
   });
   assert.equal(endedAppointment.get("status"), "cancelled");
   assert.equal(endedAppointment.get("cancelReason"), "connection-ended-by-client");
+  const [practitionerScheduleCancellation] = (await listProviderAppointments(providerRequest({
+    from: new Date(),
+    to: new Date(Date.now() + 72 * 60 * 60 * 1000),
+  }))).appointments;
+  assert.equal(practitionerScheduleCancellation.id, scheduled.id);
+  assert.equal(practitionerScheduleCancellation.status, "cancelled");
+  assert.equal(practitionerScheduleCancellation.cancelledBy, "client");
   await assert.rejects(
     setShare(clientRequest({ practitionerId: providerId, scopes: { recoveryProgress: true } })),
     (error) => error.code === "permission-denied",
